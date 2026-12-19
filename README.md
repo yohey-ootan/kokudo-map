@@ -8,6 +8,8 @@
 - 路線番号・県名・通り名での検索と強調表示
 - SA・PA（敷地内の設備つき）、道の駅（設備18項目つき）
 - データは毎月自動で最新の OpenStreetMap に更新
+- 道の駅の訪問記録（訪問日・コメント・写真、達成率、バックアップ）
+- いまの画面の道路が迷路になる「パックマン」
 
 ## 公開までの手順（初回だけ）
 
@@ -33,7 +35,29 @@
 
 以降は毎月2日の早朝に自動で最新データに更新されます。
 
-## Androidでアプリとして使う
+## Androidアプリ（APK）
+
+`web/` を書き換えると、GitHub Actions が自動でAndroidアプリ（APK）を作り、リポジトリの **Releases** に置きます。
+
+### 初回だけ：署名鍵を登録する
+新しい版を上書きインストールするには、毎回同じ鍵で署名する必要があります。
+
+1. リポジトリの「Settings」→「Secrets and variables」→「Actions」→「New repository secret」
+2. Name に `ANDROID_KEYSTORE`、Secret に `ANDROID_KEYSTORE.txt` の中身を全部貼り付けて「Add secret」
+3. もう一度「New repository secret」で、Name に `ANDROID_KEYSTORE_PASSWORD`、Secret に `ANDROID_KEYSTORE_PASSWORD.txt` の中身を貼り付けて「Add secret」
+
+※ この2つのファイルは鍵なので、リポジトリにはアップロードしないでください。なくすと上書きアップデートできなくなるので、どこかに保管しておいてください。
+
+### アプリを作る・入れる
+1. 「Actions」→「Androidアプリを作成」→「Run workflow」（10分ほど）
+2. スマホでリポジトリの右側にある「Releases」を開き、最新版の `road-map.apk` をタップ
+3. 「提供元不明のアプリ」のインストールを許可してインストール
+4. 初回起動時に「道路データを保存しますか？」と聞かれるので、Wi-Fiにつないで「OK」
+
+道路データ（全国）は端末に保存され、電波が無くても道路・標識・道の駅・SA/PAを表示できます。背景の地図は一度見た範囲が保存されます。
+毎月データが更新されると、パネルの「道路データの保存」に更新ボタンが出ます。
+
+## ブラウザからホーム画面に追加して使う（簡易版）
 
 1. Android の Chrome で公開ページ（`https://ユーザー名.github.io/リポジトリ名/`）を開く
 2. 右上の「︙」→「アプリをインストール」（または「ホーム画面に追加」）
@@ -48,7 +72,8 @@
 | `.github/workflows/build.yml` | データのダウンロード → 変換 → 公開を自動で行う設定 |
 | `scripts/build.py` | 重用区間・起点終点・都道府県・SA/PA設備・検索用索引を計算 |
 | `web/index.html` | 地図アプリ本体（道の駅データも組み込み済み） |
-| `web/manifest.webmanifest`・`web/sw.js`・`web/icons/` | Androidにアプリとしてインストールするための設定とアイコン |
+| `web/manifest.webmanifest`・`web/sw.js`・`web/icons/` | ブラウザからホーム画面に追加するための設定とアイコン |
+| `.github/workflows/android.yml`・`android/res/` | AndroidアプリAPKを作る設定とアプリアイコン |
 
 ## 処理の流れ
 
