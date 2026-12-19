@@ -72,7 +72,7 @@ jobs:
         if: steps.mode.outputs.tiles == 'build'
         run: |
           tippecanoe -o site/japan-roads.pmtiles --force \
-            -Z5 -z14 --drop-densest-as-needed --simplification=4 \
+            -Z5 -z14 --drop-densest-as-needed --simplification=4 --no-simplification-of-shared-nodes \
             --attribution='© OpenStreetMap contributors' \
             roads.geojsonl
           ls -lh site/japan-roads.pmtiles
