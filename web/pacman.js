@@ -9,6 +9,7 @@ const Pac = (() => {
   const SNAP = 5;          // この距離（px）以内の点は同じ交差点とみなす
   const DOT_GAP = 18;      // エサの間隔（px）
   const SPEED = 95;        // 自機の速さ（px/秒）
+  let PH = 0;   // 迷路に使う高さ（十字ボタンを出すときは、その分を下から空ける）
   let cv, g, W, H, dpr, raf = 0, last = 0, running = false, paused = false;
   let graph, dots, power, player, ghosts, state;
   let input = { x: 0, y: 0 };
@@ -39,7 +40,7 @@ const Pac = (() => {
         let prev = null;
         for (let i = 0; i < line.length; i++) {
           const pt = map.project(line[i]);
-          const out = pt.x < -20 || pt.y < -20 || pt.x > W + 20 || pt.y > H + 20;
+          const out = pt.x < -20 || pt.y < -20 || pt.x > W + 20 || pt.y > (PH < H ? PH - 6 : H + 20);
           if (out) { prev = null; continue; }
           // 細かすぎる点は間引く（最後の点は残す）
           if (prev && i < line.length - 1 && Math.hypot(pt.x - prev.x, pt.y - prev.y) < SNAP * 1.6) continue;
@@ -112,7 +113,7 @@ const Pac = (() => {
       return false;
     };
     const add = (x, y, v) => {
-      if (x < 8 || y < 8 || x > W - 8 || y > H - 8 || near(x, y)) return;
+      if (x < 8 || y < 8 || x > W - 8 || y > PH - 8 || near(x, y)) return;
       const d = { x, y, v, alive: true }; out.push(d);
       const k = Math.floor(x / DOT_GAP) + "," + Math.floor(y / DOT_GAP);
       if (!grid.has(k)) grid.set(k, []); grid.get(k).push(d);
@@ -148,7 +149,7 @@ const Pac = (() => {
     // 施設が少なければ四隅の近くに足す
     for (const [fx, fy] of [[0.12, 0.15], [0.88, 0.15], [0.12, 0.88], [0.88, 0.88]]) {
       if (out.length >= 4) break;
-      const n = nearestNode(W * fx, H * fy);
+      const n = nearestNode(W * fx, PH * fy);
       if (n >= 0 && !used.has(n)) { used.add(n); out.push({ node: n, alive: true, label: "★", name: "パワーエサ" }); }
     }
     return out;
@@ -236,6 +237,8 @@ const Pac = (() => {
     if (z < 10.5) { alert("もう少し地図を拡大してから始めてください（市区町村が見えるくらい）"); return; }
     dpr = Math.min(2, window.devicePixelRatio || 1);
     W = map.getContainer().clientWidth; H = map.getContainer().clientHeight;
+    // 十字ボタンを出すときは、ボタンの下に迷路が隠れないよう、画面の下の部分を使わない
+    PH = padOn ? H - 200 : H;
     graph = buildGraph();
     if (graph.size < 25) { alert("この画面には道路が少なすぎます。道路の多い場所に移動するか、少し縮小してください"); return; }
     if (graph.size > 6000) { alert("この画面は道路が多すぎます。もう少し拡大してください"); return; }
@@ -269,17 +272,17 @@ const Pac = (() => {
     if (!first) msg(`ステージ ${state.stage}`, 1500); else msg("スワイプ・行きたい方向をタップ・十字ボタンで操作\nエサ：県道10・主要地方道20・国道30・高速/専用40点\n道の駅・SA・PAがパワーエサ", 4500);
   }
   function resetPositions() {
-    const pn = nearestNode(W / 2, H / 2);
+    const pn = nearestNode(W / 2, PH / 2);
     player = { m: makeMover(pn, SPEED), mouth: 0, dead: 0 };
     input = { x: 0, y: 0 };
     // お化けの巣：自機から一番遠い辺りの交差点
     let far = 0, fd = -1;
-    graph.nodes.forEach((n, i) => { if (!n.on || n.adj.length < 2) return; const d = Math.hypot(n.x - W / 2, n.y - H / 2); if (d > fd && n.x > 30 && n.y > 60 && n.x < W - 30 && n.y < H - 30) { fd = d; far = i; } });
+    graph.nodes.forEach((n, i) => { if (!n.on || n.adj.length < 2) return; const d = Math.hypot(n.x - W / 2, n.y - PH / 2); if (d > fd && n.x > 30 && n.y > 60 && n.x < W - 30 && n.y < PH - 30) { fd = d; far = i; } });
     state.home = far;
     const refs = graph.ghostRefs.length ? graph.ghostRefs : [];
     const fallback = ["1", "16", "20", "357"];
     const colors = ["#e03131", "#f783ac", "#22b8cf", "#f59f00"];
-    const corners = [{ x: W, y: 0 }, { x: 0, y: 0 }, { x: W, y: H }, { x: 0, y: H }];
+    const corners = [{ x: W, y: 0 }, { x: 0, y: 0 }, { x: W, y: PH }, { x: 0, y: PH }];
     ghosts = [0, 1, 2, 3].map(k => {
       const gh = { kind: k, ref: refs[k] || fallback[k], color: colors[k], corner: corners[k], mode: "wait", wait: 1 + k * 3.5,
         m: makeMover(far, SPEED * (0.82 + state.stage * 0.04)) };
@@ -518,6 +521,7 @@ const Pac = (() => {
     if (e.target.id === "pacPadToggle") {
       padOn = !padOn; try { localStorage.setItem("pacPad", padOn ? "1" : "0"); } catch (err) {}
       document.getElementById("pacPad").hidden = !padOn;
+      msg(padOn ? "十字ボタンの下に隠れる部分は、次のゲームから迷路に使わなくなります" : "次のゲームから画面の下まで迷路に使います", 2500);
     }
   }
   function bindInput(on) {
@@ -556,7 +560,7 @@ const Pac = (() => {
     } catch (e) {}
   }
 
-  return { start, stop, _test: { buildGraph: () => graph } };
+  return { start, stop, isRunning: () => running, _test: { buildGraph: () => graph } };
 })();
 
 document.getElementById("pacStart").addEventListener("click", () => Pac.start());
