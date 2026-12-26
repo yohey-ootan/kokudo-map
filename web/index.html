@@ -22,7 +22,7 @@
     font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; }
   #map { position: absolute; inset: 0; }
   .panel { position: absolute; left: 12px; top: 12px; z-index: 2; background: var(--bg);
-    border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; width: 250px;
+    border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; width: 272px;
     box-shadow: 0 2px 10px rgba(0,0,0,.12); font-size: 13px; max-height: calc(100vh - 24px); overflow-y: auto; }
   .panel h1 { font-size: 15px; margin: 0 0 8px; }
   .panel label { display: flex; align-items: center; gap: 8px; margin: 4px 0; cursor: pointer; }
@@ -102,7 +102,7 @@
   .offinfo { font-size: 12px; color: var(--muted); margin: 2px 0 4px; line-height: 1.5; }
   .panel .btn.primary { background: var(--k1); border-color: var(--k1); color: #fff; }
   .tabs { display: flex; gap: 4px; margin-bottom: 8px; }
-  .tabs button { flex: 1; padding: 5px; border: 1px solid var(--line); border-radius: 6px;
+  .tabs button { flex: 1; white-space: nowrap; padding: 5px 2px; border: 1px solid var(--line); border-radius: 6px;
     background: var(--bg); cursor: pointer; font-size: 12px; color: var(--muted); }
   .tabs button.on { background: var(--k1); border-color: var(--k1); color: #fff; }
   #q { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--line);
@@ -241,8 +241,8 @@
         <button class="btn" data-preset="mono">白黒・線種A</button>
         <button class="btn" data-preset="mono2">白黒・線種B（丸）</button>
       </div>
-      <label style="margin:8px 0 4px">標識マークの色
-        <select id="signColor" style="margin-left:auto;font-size:12px;padding:3px;border:1px solid var(--line);border-radius:4px">
+      <label style="margin:8px 0 4px;display:block">標識マークの色
+        <select id="signColor" style="display:block;width:100%;margin-top:4px;font-size:12px;padding:5px;border:1px solid var(--line);border-radius:4px;background:var(--bg)">
           <option value="real">本物の標識（国道・都道府県道は青、高速は緑）</option>
           <option value="line">線の色に合わせる</option>
         </select></label>
@@ -371,6 +371,21 @@ const OFF = {
 const offlineSupported = !!(navigator.storage && navigator.storage.getDirectory &&
   window.FileSystemFileHandle && FileSystemFileHandle.prototype.createWritable);
 
+// Androidの戻るボタン：開いているものを順に閉じる。何も無ければアプリを裏に回す（終了はしない）
+if (IS_APP) {
+  const P = window.Capacitor.Plugins;
+  if (P && P.App) P.App.addListener("backButton", () => {
+    const viewer = document.getElementById("photoViewer"), sheet = document.getElementById("visitSheet");
+    if (viewer && !viewer.hidden) return viewer.click();
+    if (sheet && !sheet.hidden) return sheet.querySelector(".sheetclose")?.click();
+    if (typeof Pac !== "undefined" && Pac.isRunning()) return Pac.stop();
+    const pops = document.querySelectorAll(".maplibregl-popup");
+    if (pops.length) return pops.forEach(e => e.remove());
+    if (selected.size) return document.getElementById("clear").click();
+    if (isPhone() && !panelEl.classList.contains("collapsed")) return setPanel(false);
+    P.App.minimizeApp();
+  });
+}
 // アプリでは「別ウィンドウで開く」リンクを、端末のブラウザやGoogleマップアプリで開く
 if (IS_APP) document.addEventListener("click", e => {
   const a = e.target.closest('a[target="_blank"]');
@@ -413,8 +428,12 @@ maplibregl.addProtocol("cached", async (params, abort) => {
     const hit = await cache.match(url);
     if (hit) return { data: await hit.arrayBuffer() };
   }
-  const res = await fetch(url, { signal: abort.signal });
-  if (!res.ok) throw new Error(`${res.status} ${url}`);
+  const isFont = url.includes("/font/");
+  let res;
+  try { res = await fetch(url, { signal: abort.signal }); }
+  catch (e) { if (isFont && !abort.signal.aborted) return { data: new ArrayBuffer(0) }; throw e; }
+  // 文字データが読めないと、その範囲の道路まで表示されなくなるので、文字なしで続ける
+  if (!res.ok) { if (isFont) return { data: new ArrayBuffer(0) }; throw new Error(`${res.status} ${url}`); }
   const buf = await res.arrayBuffer();
   if (cache) {
     cache.put(url, new Response(buf.slice(0), { headers: { "Content-Type": res.headers.get("Content-Type") || "application/octet-stream" } })).catch(() => {});
@@ -823,7 +842,7 @@ function opacityExpr(stops) {
 }
 const labelFilter = cls => ["all", ["==", ["get", "cls"], cls], ["!=", ["get", "label"], ""], ["!", dimExpr()]];
 const nameFilter = () => ["all", ["!=", ["get", "name"], ""], ["!", dimExpr()]];
-const glowFilter = () => selected.size ? ["!", dimExpr()] : ["==", 1, 0];
+const glowFilter = () => selected.size ? ["!", dimExpr()] : ["==", ["get", "cls"], "__none__"];
 function applyDim() {
   updateChip();
   if (!map.getLayer("line-k1")) return;
@@ -994,7 +1013,7 @@ function renderSelectList() {
     if (!refs.length) continue;
     html += `<h2>${g}</h2><div class="${g === "通り名" || g === "都道府県道" ? "names" : "grid"}">` + refs.map(r => {
       const k = g + ":" + r;
-      return `<label><input type="checkbox" value="${esc(k)}"${selected.has(k) ? " checked" : ""}>${esc(r)}</label>`;
+      return `<label><input type="checkbox" value="${esc(k)}"${selected.has(k) ? " checked" : ""}>${esc(g === "都道府県道" ? keyLabel(k) : r)}</label>`;
     }).join("") + "</div>" + (more ? `<div class="empty">ほかにもあります。絞り込んでください</div>` : "");
   }
   if (!q) html += `<div class="empty">今の画面にある路線を表示しています。番号・県名・通り名を入れると全国から探せます</div>`;
